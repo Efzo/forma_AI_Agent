@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import { ArrowUpRight, Check, CheckCircle2, ChevronRight, Circle, CircleAlert, Clock3, Code2, Download, FileText, Globe2, Layers3, LoaderCircle, Menu, MessageSquare, Plus, RefreshCw, Search, Square, TerminalSquare, X } from 'lucide-react';
 import './agent.css';
 import WorkspaceModes from './WorkspaceModes';
-import { AttachmentPicker, ModelPicker, useModel, type Attachment } from './WorkspaceInputs';
+import { AttachmentPicker, WorkspaceFileDrop, ModelPicker, useModel, type Attachment } from './WorkspaceInputs';
 
 type Step = { title: string; status: string };
 type Event = { time: string; kind: string; title: string; detail: string };
@@ -95,8 +95,8 @@ export default function AgentWorkspace({ onChat, onStudy }: { onChat: () => void
     window.addEventListener('keydown', close); return () => window.removeEventListener('keydown', close);
   }, [preview]);
 
-  function choose(id: string) { setSelected(id); setRun(null); setError(''); setTab('activity'); setSidebar(false); }
-  function newTask() { choose(''); setDraft(''); setAttachments([]); input.current?.focus(); }
+  function choose(id: string) { if (uploading || submitting) return; setSelected(id); setRun(null); setError(''); setTab('activity'); setSidebar(false); }
+  function newTask() { if (uploading || submitting) return; choose(''); setDraft(''); setAttachments([]); input.current?.focus(); }
   async function start() {
     if (!draft.trim() || submitting || uploading) return;
     setSubmitting(true); setError('');
@@ -131,14 +131,15 @@ export default function AgentWorkspace({ onChat, onStudy }: { onChat: () => void
   const finishedSteps = run?.plan.filter(s => s.status === 'completed').length || 0;
 
   return <div className="app-shell agent-app">
+    {selected && <WorkspaceFileDrop disabled onFiles={() => {}} blockedMessage="Choose New task to attach files to another task"/>}
     {sidebar && <button className="scrim" aria-label="Close navigation" onClick={() => setSidebar(false)}/>}
     <aside className={`sidebar ${sidebar ? 'open' : ''}`}>
       <Brand/>
       <div className="agent-edition">AGENT WORKSPACE</div>
       <WorkspaceModes active="agent" onStudy={onStudy} onAgent={() => {}} onChat={onChat}/>
-      <button className="new-chat" onClick={newTask}><Plus size={16}/> New task <span>↗</span></button>
+      <button className="new-chat" disabled={uploading || submitting} onClick={newTask}><Plus size={16}/> New task <span>↗</span></button>
       <div className="sidebar-label">YOUR TASKS <span>{runs.length}</span></div>
-      <nav aria-label="Agent tasks">{runs.map(task => <div className={`chat-row ${selected === task.id ? 'selected' : ''}`} key={task.id}><button onClick={() => choose(task.id)}><StateIcon status={task.status}/><span>{task.goal}</span></button></div>)}{!runs.length && <p className="empty-nav">Your tasks will appear here.</p>}</nav>
+      <nav aria-label="Agent tasks">{runs.map(task => <div className={`chat-row ${selected === task.id ? 'selected' : ''}`} key={task.id}><button disabled={uploading || submitting} onClick={() => choose(task.id)}><StateIcon status={task.status}/><span>{task.goal}</span></button></div>)}{!runs.length && <p className="empty-nav">Your tasks will appear here.</p>}</nav>
       <div className="sidebar-bottom"><div className="local-badge"><span/> {activeCount ? `${activeCount} task${activeCount > 1 ? 's' : ''} running` : 'Ready when you are'}</div><p>Task records and files stay on this server.<br/>Prompts and tool results go to OpenAI.</p><button className="chat-mode-button" onClick={onChat}><MessageSquare size={15}/> Switch to chat <ChevronRight size={14}/></button><div className="profile"><span className="avatar">Y</span><div>Personal workspace<div className="muted">Local access · autonomous tools</div></div></div></div>
     </aside>
     <main>

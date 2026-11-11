@@ -119,6 +119,31 @@ test('book tutoring retains older history and serializes concurrent questions',a
   } finally{release();globalThis.fetch=originalFetch;delete process.env.OPENAI_API_KEY;}
 });
 
+test('book tutor sees screenshot and document attachments and retains them across long follow-ups',async()=>{
+  const {tutor,tutorQuestion}=await import('../lib/tutor');
+  const id=crypto.randomUUID(),text=Buffer.from('My notes: chlorophyll absorbs light.');
+  const notes=await initiate('study-notes.txt',text.length,'attachment');await saveLocal(notes,text);
+  const png=Buffer.from([137,80,78,71,13,10,26,10,0]);
+  const image=await initiate('screenshot.png',png.length,'attachment');await saveLocal(image,png);
+  await put('books',id,{id,title:'Biology',status:'ready',pages:1});
+  await put('pages',`${id}_1`,{bookId:id,page:1,text:'Chlorophyll captures sunlight.'});
+  const requests:Record<string,unknown>[]=[];const originalFetch=globalThis.fetch;process.env.OPENAI_API_KEY='test-key';
+  globalThis.fetch=async(_input,init)=>{requests.push(JSON.parse(String(init?.body)));return Response.json({id:'resp_files',object:'response',status:'completed',model:'gpt-4.1',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Compare your notes with chlorophyll [p. 1].',annotations:[]}]}]});};
+  try {
+    await tutor(id,tutorQuestion.parse({question:'Compare my screenshot and notes.',model:'gpt-4.1',attachmentIds:[notes.id,image.id]}));
+    assert.ok(JSON.stringify(requests[0].input).includes(text.toString('base64')));
+    assert.ok(JSON.stringify(requests[0].input).includes('data:image/png;base64,'));
+    const saved=await get<{messages:Message[]}>('chats',id);assert.equal(saved?.messages[0].attachments?.length,2);
+    await put('chats',id,{id,title:'Biology',bookId:id,updated:1,messages:[...saved!.messages,...Array.from({length:30},(_,i)=>({role:i%2?'assistant' as const:'user' as const,content:`Discussion ${i}`}))]});
+    await tutor(id,{question:'What did my original notes say?',model:'gpt-4.1'});
+    assert.ok(JSON.stringify(requests[1].input).includes(text.toString('base64')));
+    assert.ok(JSON.stringify(requests[1].input).includes('data:image/png;base64,'));
+    const count=requests.length;
+    await assert.rejects(()=>tutor(id,{question:'Use this missing file',model:'gpt-4.1',attachmentIds:[crypto.randomUUID()]}),/Attachment not found/);
+    assert.equal(requests.length,count);
+  }finally{globalThis.fetch=originalFetch;delete process.env.OPENAI_API_KEY;}
+});
+
 test('chat API reattaches older originals after text history leaves the request window',async()=>{
   const {POST,GET}=await import('../app/api/[...path]/route');
   const id=crypto.randomUUID(),bytes=Buffer.from('The project launch date is December 10.');
