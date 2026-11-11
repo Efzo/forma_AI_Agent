@@ -1,0 +1,5 @@
+import {Globe2,ExternalLink} from 'lucide-react';
+type Source={title:string;url:string;accessedAt?:string};
+export default function WebSources({sources=[],web}:{sources?:Source[];web?:{enabled:boolean;searched:boolean;pagesRead:number;accessedAt:string}}){
+  return <div className="web-evidence">{web&&<div className="web-check-status"><Globe2 size={12}/>{!web.enabled?'Web access was off for this reply':web.searched||web.pagesRead?`${web.searched?'Web search used':''}${web.searched&&web.pagesRead?' · ':''}${web.pagesRead?`${web.pagesRead} live page${web.pagesRead===1?'':'s'} read`:''}`:'No web lookup used for this reply'}</div>}{sources.length>0&&<details><summary>Web sources ({sources.length})</summary><ul>{sources.map(source=><li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}<ExternalLink size={11}/></a><small>{source.url}{source.accessedAt?` · Accessed ${new Date(source.accessedAt).toLocaleDateString()}`:''}</small></li>)}</ul></details>}</div>;
+}

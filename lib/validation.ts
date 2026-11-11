@@ -1,0 +1,5 @@
+import { z } from 'zod';
+export const id=z.string().uuid();
+export const message=z.object({role:z.enum(['user','assistant']),content:z.string().trim().min(1).max(12000),attachments:z.array(z.object({id,name:z.string().max(180),mime:z.string().max(150),bytes:z.number().nonnegative()})).max(8).optional(),references:z.array(z.object({page:z.number().int().positive(),text:z.string().max(12000)})).max(24).optional(),model:z.string().max(100).optional(),sources:z.array(z.object({title:z.string().max(240),url:z.string().url().max(2048),accessedAt:z.string().max(50).optional()})).max(60).optional()});
+export const chatRequest=z.object({chatId:id,messages:z.array(message).min(1).max(40),model:z.string().max(100).optional(),webSearch:z.boolean().default(true)});
+export const runRequest=z.object({goal:z.string().trim().min(1).max(12000),model:z.string().max(100).optional(),bookId:id.nullish(),attachmentIds:z.array(id).max(8).default([]),webSearch:z.boolean().default(true),maxTurns:z.number().int().min(2).max(20).default(12)});
