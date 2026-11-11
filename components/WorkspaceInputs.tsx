@@ -34,7 +34,7 @@ export function WorkspaceFileDrop({onFiles,disabled=false,label='Drop files to a
   useEffect(()=>bindFileTransfers(window,{disabled:()=>current.current.disabled,onFiles:files=>current.current.onFiles(files),onDragging:setDragging}),[]);
   return dragging?<div className="file-drop-overlay" role="status"><div><Paperclip size={32}/><strong>{disabled?blockedMessage:label}</strong><span>{disabled?'Your files have not been uploaded.':detail}</span></div></div>:null;
 }
-export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBook}:{files:Attachment[];onChange:(v:Attachment[])=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void;onBook?:()=>void;onDropBook?:(file:File)=>void}) {
+export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBook,onError}:{files:Attachment[];onChange:(v:Attachment[])=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void;onBook?:()=>void;onDropBook?:(file:File)=>void;onError?:(message:string)=>void}) {
   const input=useRef<HTMLInputElement>(null),bookInput=useRef<HTMLInputElement>(null);
   const uploadLock=useRef(false);
   const [uploading,setUploading]=useState(false),[error,setError]=useState('');
@@ -48,7 +48,7 @@ export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBo
         if(book){sessionStorage.setItem('forma.selected-book',result.id);onBook?.();return;}
         next.push(result);onChange([...next]);
       }
-    }catch(e){setError(e instanceof Error?e.message:'Upload failed.');}
+    }catch(e){const message=e instanceof Error?e.message:'Upload failed.';setError(message);onError?.(message);}
     finally{uploadLock.current=false;setUploading(false);onBusy?.(false);if(input.current)input.current.value='';if(bookInput.current)bookInput.current.value='';}
   }
   return <div className="attachment-picker">

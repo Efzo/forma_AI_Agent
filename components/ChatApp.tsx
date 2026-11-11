@@ -37,7 +37,7 @@ function CopyButton({ content }: { content: string }) {
 }
 
 export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onStudy: () => void }) {
-  const [chats, setChats] = useState<Chat[]>(() => { const saved = loadChats(); return saved.length ? saved : [createChat()]; });
+  const [chats, setChats] = useState<Chat[]>(() => [createChat()]);
   const [active, setActive] = useState('');
   const [draft, setDraft] = useState('');
   const [status, setStatus] = useState<Status | null>(null);
@@ -67,7 +67,14 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
         }
         const response = await fetch('/api/chats'); const saved = await response.json();
         if (!response.ok) throw Error(saved.error || 'Could not load saved conversations.');
-        if (alive) { setChats(saved.length ? saved : [createChat()]); if(saved[0]?.model) setSelectedModel(saved[0].model); setWebSearch(saved[0]?.webSearch ?? true); setLoaded(true); }
+        if (alive) {
+          const available: Chat[] = saved.length ? saved : [createChat()];
+          let remembered = ''; try { remembered = sessionStorage.getItem('forma.active-chat') || ''; } catch { /* Optional browser preference. */ }
+          const selected = available.find(c => c.id === remembered) || available[0];
+          setChats(available); setActive(selected.id);
+          if(selected.model) setSelectedModel(selected.model);
+          setWebSearch(selected.webSearch ?? true); setLoaded(true);
+        }
       } catch (e) { if(alive) setError(e instanceof Error ? e.message : 'Could not load conversations.'); }
     }
     void load(); return () => { alive = false; };
@@ -80,6 +87,7 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
     return () => { alive = false; clearInterval(timer); };
   }, []);
   useEffect(() => { if(!loaded) return; try { localStorage.setItem(STORAGE, JSON.stringify(chats)); setStorageError(false); } catch { setStorageError(true); } }, [chats, loaded]);
+  useEffect(() => { if(!loaded) return; try { sessionStorage.setItem('forma.active-chat', chat.id); } catch { /* Optional browser preference. */ } }, [chat.id, loaded]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, busy, error]);
   useEffect(() => { if (input.current) { input.current.style.height = 'auto'; input.current.style.height = `${Math.min(input.current.scrollHeight, 180)}px`; } }, [draft]);
 
@@ -87,7 +95,7 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
     setChats(all => all.map(c => c.id === id ? { ...c, messages: next, title: next[0]?.content.slice(0, 48) || 'New conversation', updated: Date.now() } : c));
   }
   function newChat() {
-    if (busy || uploading) return;
+    if (busy || uploading || !loaded) return;
     const empty = chats.find(c => !c.messages.length);
     const next = empty || createChat();
     if (!empty) setChats(all => [next, ...all]);
@@ -117,10 +125,10 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
     <aside className={sidebar ? 'sidebar open' : 'sidebar'}>
       <Brand/>
       <WorkspaceModes active="chat" onStudy={onStudy} onAgent={onAgent} onChat={() => {}}/>
-      <button className="new-chat" onClick={newChat} disabled={busy || uploading}><Plus size={17}/> New conversation <span>↗</span></button>
-      <div className="sidebar-label">YOUR WORKSPACE <span>{chats.filter(c => c.messages.length).length}</span></div>
+      <button className="new-chat" onClick={newChat} disabled={busy || uploading || !loaded}><Plus size={17}/> New conversation <span>↗</span></button>
+      <div className="sidebar-label">YOUR CONVERSATIONS <span>{chats.filter(c => c.messages.length).length}</span></div>
       <nav aria-label="Conversations">{[...chats].sort((a,b) => b.updated - a.updated).map(c => <div key={c.id} className={`chat-row ${c.id === chat.id ? 'selected' : ''}`}>
-        <button disabled={busy || uploading} onClick={() => { setActive(c.id); setWebSearch(c.webSearch ?? true); setAttachments([]); if(c.model) setSelectedModel(c.model); setError(''); setDraft(''); setSidebar(false); }}><MessageSquare size={15}/><span>{c.title}</span></button>
+        <button disabled={busy || uploading || !loaded} onClick={() => { setActive(c.id); setWebSearch(c.webSearch ?? true); setAttachments([]); if(c.model) setSelectedModel(c.model); setError(''); setDraft(''); setSidebar(false); }}><MessageSquare size={15}/><span>{c.title}</span></button>
         <button className="delete" disabled={busy || uploading} aria-label={`Delete ${c.title}`} onClick={async () => {
           if (!window.confirm('Delete this saved conversation? Uploaded files remain until separately removed.')) return;
           const response = await fetch(`/api/chats/${c.id}`, { method: 'DELETE' });
@@ -131,9 +139,9 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
       <div className="sidebar-bottom"><div className="local-badge"><span/> Personal workspace</div><p>Conversations are saved on your server.<br/>Messages are sent to OpenAI for replies.</p><div className="profile"><span className="avatar">Y</span><div>You<div className="muted">Your space to think</div></div></div></div>
     </aside>
     <main>
-      <header><div className="header-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebar(true)}><Menu size={20}/></button><span>Workspace</span><ChevronRight size={13}/><strong>{messages.length ? 'Conversation' : 'New conversation'}</strong></div><div className="header-actions"><button className="mode-switch" onClick={onAgent}>Agent workspace ↗</button><ModelPicker value={selectedModel} onChange={setSelectedModel} disabled={busy || uploading}/></div></header>
+      <header className="quick-chat-header"><div className="header-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebar(true)}><Menu size={20}/></button><span>Quick chat</span><ChevronRight size={13}/><strong className="quick-chat-title" title={chat.title}>{messages.length ? chat.title : 'New conversation'}</strong></div><div className="header-actions"><button className="mode-switch quick-chat-new" onClick={newChat} disabled={busy || uploading || !loaded}><Plus size={15}/>New conversation</button><ModelPicker value={selectedModel} onChange={setSelectedModel} disabled={busy || uploading}/></div></header>
       <div className={`conversation ${messages.length ? 'has-messages' : ''}`}>
-        {!messages.length ? <section className="welcome"><div className="eyebrow"><span/> A LITTLE CLARITY STARTS HERE</div><h1>Big ideas.<br/><span>One conversation away.</span></h1><p>A place to untangle your thoughts, find the right words,<br className="desktop-break"/> and move your next idea forward.</p><div className="prompt-grid">{prompts.map(p => <button key={p.tag} onClick={() => { setDraft(p.text); input.current?.focus(); }}><p.icon size={22} strokeWidth={1.5}/><span className="prompt-tag">{p.tag}</span><strong>{p.label}</strong><span className="prompt-footer">Let's get started <ChevronRight size={14}/></span></button>)}</div></section>
+        {!messages.length ? <section className="welcome"><div className="eyebrow"><span/> A FRESH SPACE FOR EACH TOPIC</div><h1>What’s next<br/><span>on your mind?</span></h1><p>Start a separate conversation for a different topic.<br className="desktop-break"/> Your previous chats stay available in the sidebar.</p><div className="prompt-grid">{prompts.map(p => <button key={p.tag} onClick={() => { setDraft(p.text); input.current?.focus(); }}><p.icon size={22} strokeWidth={1.5}/><span className="prompt-tag">{p.tag}</span><strong>{p.label}</strong><span className="prompt-footer">Let's get started <ChevronRight size={14}/></span></button>)}</div></section>
         : <section className="messages" aria-label="Conversation" aria-live="polite">{messages.map((m, i) => <article key={`${chat.id}-${i}`} className={`message ${m.role}`}><span className={`message-avatar ${m.role}`}>{m.role === 'user' ? 'Y' : 'f.'}</span><div className="message-body"><div className="message-name">{m.role === 'user' ? 'You' : 'Forma'}{m.role === 'assistant' && <span>{m.model || 'ASSISTANT'}</span>}</div>{m.role === 'assistant' ? <div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: props => <a {...props} target="_blank" rel="noreferrer noopener"/> }}>{m.content}</ReactMarkdown><WebSources sources={m.sources} web={m.web}/><CopyButton content={m.content}/></div> : <><p className="user-text">{m.content}</p><AttachmentList files={m.attachments || []}/></>}</div></article>)}{busy && <div className="thinking" role="status"><span className="message-avatar assistant">f.</span><span>{webSearch ? 'Checking information and thinking' : 'Thinking'}<span className="thinking-dots">…</span></span></div>}<div ref={bottom}/></section>}
       </div>
       <div className="composer-area">

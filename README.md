@@ -1,13 +1,19 @@
-# Forma — study, chat, and agent workspace
+# Forma — your personal study workspace
+
+A personal study workspace that turns textbooks into organized learning conversations. Study is the main experience; Quick chat and Agent tasks support explanations, research, and creating study materials.
 
 Forma runs on **Next.js** with React and TypeScript. Deploy the project root to Vercel.
 
 ## What is included
 
+- **Book workspaces:** each PDF has a preserved General discussion plus named chapter/topic conversations. Set a PDF page range for each topic, search the topic list, rename conversations, and switch without mixing their histories. Chapter names and ranges are entered by you; Forma does not assume an automatically detected table of contents is correct.
+- **Learning continuity:** each conversation has an editable recap, open questions, and a self-assessed “understood” marker. Generate a recap from the previous recap and the latest 30 messages, then review it. Saved notes accompany future tutor questions. The selected conversation and PDF page persist on the server so you can resume from another signed-in browser.
+- **Practice and revision:** generate 1, 3, or 5 multiple-choice questions from sampled passages in the selected topic’s page range. Answers remain hidden until a choice is submitted; scoring is deterministic against the generated answer key. Attempts persist, first mistakes remain recorded, and the book-wide revision queue includes missed questions until answered correctly. Questions and explanations are model-generated and still need source inspection.
+- **Source inspection:** citations open the exact PDF position in a side reader, with extracted text available alongside the original. Retrieval and page-reading tools enforce the conversation’s page range. Citations to pages not actually retrieved are replaced, and replies without a valid page citation are explicitly marked as unverified explanation. Page citation validation checks source identity, not whether every claim or quiz answer is semantically correct.
 - **Live internet access:** Quick chat and agent tasks enable web access by default. They can search for current information, read supplied public website URLs directly (including unindexed pages), and follow returned links. Explicitly current questions in Quick chat trigger web search. Each answer displays actual web usage and source links; a failed lookup is reported as an access failure rather than evidence that a site is nonexistent. You can turn web access off.
-- **Quick chat:** attach documents, text/code files, spreadsheets, images, and screenshots; ask questions and follow up. File references remain available within the conversation, even when older text falls outside the recent model context.
+- **Quick chat:** use **New conversation** in the top bar or sidebar to start a separate topic with fresh message and attachment context. Previous chats stay in the conversation list, and the last selected saved chat is remembered in the current browser session. Attach documents, text/code files, spreadsheets, images, and screenshots; ask questions and follow up. File references remain available within that conversation, even when older text falls outside the recent model context.
 - **Agent tasks:** attach the same file types, optionally select a textbook, and run a bounded plan/tool/result loop. The main agent can consult separate researcher, analyst, or reviewer model calls (up to three per task). Those specialists analyze the supplied subtask and attachments; they do not independently execute tools.
-- **Study library:** every uploaded book PDF gets a separate discussion named after the file. The library and the **Upload a book** button in chat/tasks open that discussion automatically. The regular **Attach files** control treats a PDF as a document in the current prompt; use **Upload a book** for an organized, searchable study session.
+- **Study library:** every uploaded book PDF gets a workspace with a General discussion. Existing discussions retain their full saved history. The library and the **Upload a book** button in chat/tasks open that workspace automatically. The regular **Attach files** control treats a PDF as a document in the current prompt; use **Upload a book** for an organized, searchable study session.
 - **Model selection** in chat, study, and agent tasks. The list comes from your OpenAI API project; you can enter an exact API model ID. GPT-6, GPT-5, and GPT-4 variants depend on project access and the model's Responses, vision, file, function-calling, and web-search capabilities. A model listing is not a guarantee of support for every tool. The server reports capability/access errors without exposing provider details. Optionally restrict selection with `OPENAI_ALLOWED_MODELS`.
 - **Persistent history:** Postgres stores conversations, book metadata/page text, task progress, and artifact metadata. Private Vercel Blob stores originals and generated files. Vercel Workflow runs indexing and tasks independently of the browser.
 - **Personal authentication:** a password-protected, single-owner workspace with a signed, HttpOnly session cookie. Production APIs fail closed when authentication is not configured. This is not a multi-user application; everyone with the workspace password shares its data.
@@ -30,6 +36,18 @@ npm run dev
 Open http://127.0.0.1:3000. With no Postgres or Blob settings, local development saves records and originals under `.data/` (ignored by Git). Set `APP_PASSWORD` and a long `SESSION_SECRET` to test sign-in locally. Local development can run without authentication on loopback; production requires it.
 
 Run all commands from the project root. UI components are under `components/`, and server API routes are under `app/api/`.
+
+## Studying a long textbook
+
+1. Open your book, choose **New conversation**, and name the topic (for example “Chapter 4 — Worked examples”). Add its chapter label and PDF page range.
+2. Use **Discuss** for explanations and attachments. Source-page buttons open the PDF or extracted text so you can inspect the evidence.
+3. In **Learning notes**, save a recap and unresolved questions. **Generate recap** uses your selected model; notes remain editable. Save edits before changing conversations.
+4. In **Practice & review**, generate a quiz for that topic’s page range, choose answers, and revisit missed concepts through **Mistakes across this book**.
+5. Return later: the last conversation and PDF page resume automatically. The “understood” marker is your own assessment, not proof of mastery.
+
+Conversation text remains saved, while the tutor receives a bounded recent window plus your saved learning notes and attachments. A generated recap does not read an unlimited history. Quiz generation samples at most ten source pages in a range; it is not an exhaustive assessment of a whole chapter. Recap and quiz generation are explicit paid model operations, not background calls. These records use the existing `forma_records` storage table; no additional database migration is required for this update.
+
+See [PILOT_CHECKLIST.md](PILOT_CHECKLIST.md) for a small learner pilot to evaluate return visits, source accuracy, and usability. Automated checks do not establish learning outcomes or willingness to pay.
 
 ## Deploy to Vercel
 
@@ -103,6 +121,7 @@ Tests use temporary local storage and mocked model responses: no paid API calls.
 - `lib/files.ts`: private Blob/local files and model attachment parts.
 - `lib/web.ts`, `lib/chat.ts`, `lib/web-evidence.ts`: public page reading, live chat tools, and source citations.
 - `lib/books.ts`, `lib/tutor.ts`: page retrieval and grounded tutoring.
+- `lib/study.ts`: chapter conversations, learning notes, resume positions, recap generation, and quiz/attempt persistence.
 - `workflows/`: resumable book indexing and bounded agent execution.
 - `scripts/`: additive database schema setup.
 

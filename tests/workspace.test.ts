@@ -144,6 +144,24 @@ test('book tutor sees screenshot and document attachments and retains them acros
   }finally{globalThis.fetch=originalFetch;delete process.env.OPENAI_API_KEY;}
 });
 
+test('new Quick chat conversations keep their messages and file context separate from earlier topics',async()=>{
+  const {POST}=await import('../app/api/[...path]/route');
+  const firstId=crypto.randomUUID(),secondId=crypto.randomUUID(),bytes=Buffer.from('Private context for the first topic only.');
+  const file=await initiate('first-topic.txt',bytes.length,'attachment');await saveLocal(file,bytes);
+  const requests:Record<string,unknown>[]=[];const originalFetch=globalThis.fetch;process.env.OPENAI_API_KEY='test-key';
+  globalThis.fetch=async(_input,init)=>{requests.push(JSON.parse(String(init?.body)));return Response.json({id:`resp_separate_${requests.length}`,object:'response',status:'completed',model:'gpt-4.1',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'A reply for this topic.',annotations:[]}]}]});};
+  const send=(chatId:string,messages:Message[])=>POST(new Request('http://localhost/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chatId,messages,model:'gpt-4.1',webSearch:false})}),{params:Promise.resolve({path:['chat']})});
+  try {
+    assert.equal((await send(firstId,[{role:'user',content:'Discuss my biology notes.',attachments:[{id:file.id,name:file.name,mime:file.mime,bytes:file.bytes}]}])).status,200);
+    const first=await get('chats',firstId);
+    assert.equal((await send(secondId,[{role:'user',content:'Help me plan a holiday.'}])).status,200);
+    const secondInput=JSON.stringify(requests[1].input);
+    assert.ok(secondInput.includes('Help me plan a holiday.'));assert.ok(!secondInput.includes('biology'));assert.ok(!secondInput.includes(bytes.toString('base64')));
+    assert.deepEqual(await get('chats',firstId),first);
+    assert.equal((await get<{messages:Message[]}>('chats',secondId))?.messages.length,2);
+  }finally{globalThis.fetch=originalFetch;delete process.env.OPENAI_API_KEY;}
+});
+
 test('chat API reattaches older originals after text history leaves the request window',async()=>{
   const {POST,GET}=await import('../app/api/[...path]/route');
   const id=crypto.randomUUID(),bytes=Buffer.from('The project launch date is December 10.');

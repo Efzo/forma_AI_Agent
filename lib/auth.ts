@@ -15,10 +15,21 @@ export function signIn(password: string) {
   const expires = String(Date.now() + 7 * 86400000);
   return expires + '.' + createHmac('sha256', secret()).update(expires + ':' + process.env.APP_PASSWORD).digest('hex');
 }
+export function sameWorkspaceOrigin(request: Request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  const target = new URL(request.url);
+  if (origin === target.origin) return true;
+  // Next's local server normalizes Request.url to localhost even when opened at 127.0.0.1.
+  if (process.env.NODE_ENV !== 'development' || process.env.VERCEL) return false;
+  try {
+    const source = new URL(origin), loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
+    return source.origin === origin && loopback.has(source.hostname) && loopback.has(target.hostname) && source.protocol === target.protocol && source.port === target.port;
+  } catch { return false; }
+}
 export function authorize(request: Request) {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== new URL(request.url).origin) throw new AppError(403, 'This request must come from your workspace.');
+    if (!sameWorkspaceOrigin(request)) throw new AppError(403, 'This request must come from your workspace.');
   }
   const session = request.headers.get('cookie')?.split(';').map(s => s.trim()).find(s => s.startsWith('forma-session='))?.slice(14);
   if (authRequired() && !validSession(session)) throw new AppError(401, 'Sign in to your personal workspace.');

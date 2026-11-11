@@ -1,5 +1,5 @@
 export type Attachment = { id: string; name: string; mime: string; bytes: number; path: string; createdAt: string; kind: 'book' | 'attachment'; status: 'pending' | 'ready' };
-export type Message = { role: 'user' | 'assistant'; content: string; attachments?: Pick<Attachment, 'id' | 'name' | 'mime' | 'bytes'>[]; references?: Passage[]; model?: string; sources?: {title:string;url:string;accessedAt?:string}[]; web?: {enabled:boolean;searched:boolean;pagesRead:number;accessedAt:string} };
+export type Message = { role: 'user' | 'assistant'; content: string; attachments?: Pick<Attachment, 'id' | 'name' | 'mime' | 'bytes'>[]; references?: Passage[]; grounding?: { status: 'cited' | 'uncited'; pages: number[] }; model?: string; sources?: {title:string;url:string;accessedAt?:string}[]; web?: {enabled:boolean;searched:boolean;pagesRead:number;accessedAt:string} };
 export type Chat = { id: string; title: string; messages: Message[]; updated: number; bookId?: string; model?: string; webSearch?: boolean };
 export type Passage = { page: number; text: string };
 export type Book = { id: string; title: string; status: 'indexing' | 'ready' | 'failed'; createdAt: string; bytes: number; pages: number; processedPages: number; textPages: number; warning: string; error: string; workflowId?: string };

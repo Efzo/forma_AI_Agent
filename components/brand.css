@@ -8,7 +8,7 @@
 
 /* Quiet paper surfaces with the logo's midnight navigation and blue accents. */
 html body, .app-shell { background: #f7f9fc; color: var(--ink); }
-.app-shell .sidebar {
+body .app-shell .sidebar {
   background: linear-gradient(170deg, #050d22, #0c1d35);
   border-color: #1c304b;
   color: #e7f0fa;
@@ -78,6 +78,16 @@ html body, .app-shell { background: #f7f9fc; color: var(--ink); }
 .library-attachments>p { font-size: 11px; line-height: 1.7; color: #526b84; margin: 0 0 6px; }
 .tutor-composer-area .attachment-picker { padding-top: 0; }
 .tutor-composer-area .attachment-picker small { font-size: 9px; }
+.quick-chat-header .header-left { min-width: 0; }
+.quick-chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 32vw; }
+.quick-chat-new { flex-shrink: 0; white-space: nowrap; }
+@media(max-width:760px) {
+  .quick-chat-header { gap: 12px; height: auto; min-height: 72px; padding: 12px 0; flex-wrap: wrap; }
+  .quick-chat-header .header-actions { gap: 8px; flex-wrap: wrap; }
+  .quick-chat-title { max-width: 60vw; }
+  .quick-chat-header .model-selector { max-width: 170px; }
+  .quick-chat-header .quick-chat-new { font-size: 11px; padding: 9px 11px; }
+}
 @media(max-width:760px) {
   .app-shell .sidebar { padding-top: 18px; }
   .sidebar .brand-image { width: 96px; }

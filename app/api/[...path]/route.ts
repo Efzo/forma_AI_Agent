@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { start } from 'workflow/api';
-import { authorize,signIn } from '../../../lib/auth';
+import { authorize,signIn,sameWorkspaceOrigin } from '../../../lib/auth';
 import { AppError,check } from '../../../lib/errors';
 import { get,put,list,remove,byField,mutate } from '../../../lib/store';
 import { blobEnabled,initiate,saveLocal,complete,requireFile,readBytes,deleteBytes,attachmentParts,readGenerated,serveOriginal } from '../../../lib/files';
@@ -10,6 +10,7 @@ import { chatReply } from '../../../lib/chat';
 import { mergeConversation } from '../../../lib/conversations';
 import { chatRequest,runRequest,id as uuid } from '../../../lib/validation';
 import { tutor,tutorQuestion } from '../../../lib/tutor';
+import { studyThreads, createThread, updateThread, requireThread, threadInput, notesInput, savePosition, recapThread, createQuiz, answerQuiz, publicQuiz, type StudyQuiz, type StudyPosition } from '../../../lib/study';
 import { indexBook } from '../../../workflows/books';
 import { runAgent } from '../../../workflows/agent';
 import { terminal,type Attachment,type Chat,type Run,type Book,type Passage } from '../../../lib/types';
@@ -31,7 +32,7 @@ async function handle(request:Request,ctx:Context):Promise<Response> {
   try {
     const {path:p}=await ctx.params,method=request.method;
     if(p.join('/')==='login' && method==='POST') {
-      const origin=request.headers.get('origin');check(!origin||origin===new URL(request.url).origin,403,'Invalid request origin.');
+      check(sameWorkspaceOrigin(request),403,'Invalid request origin.');
       const body=z.object({password:z.string().max(1000)}).parse(await json(request));
       // A durable per-minute counter also protects this endpoint across function instances.
       const bucket=String(Math.floor(Date.now()/60000));
@@ -100,8 +101,29 @@ async function handle(request:Request,ctx:Context):Promise<Response> {
       if(p.length===2&&method==='GET')return ok(book);
       if(p.length===2&&method==='DELETE') {
         check(book.status!=='indexing',409,'Wait for indexing to finish before removing this book.');
+        const discussions=await byField<Chat & {busyUntil?:number}>('chats','bookId',id);check(discussions.every(c=>!c.busyUntil||c.busyUntil<Date.now()),409,'Wait for study requests to finish before removing this book.');
         await deleteBytes(await requireFile(id));await remove('attachments',id);await remove('books',id);await remove('chats',id);
+        for(const discussion of discussions)await remove('chats',discussion.id);
+        for(const quiz of await byField<StudyQuiz>('study-quizzes','bookId',id))await remove('study-quizzes',quiz.id);
+        await remove('study-position',id);
         const pages=await byField<Passage>('pages','bookId',id);for(const pg of pages)await remove('pages',`${id}_${pg.page}`);return ok({ok:true});
+      }
+      if(p[2]==='threads') {
+        if(p.length===3&&method==='GET')return ok(await studyThreads(id));
+        if(p.length===3&&method==='POST')return ok(await createThread(id,threadInput.parse(await json(request))),201);
+        const threadId=uuid.parse(p[3]);
+        if(p.length===4&&method==='GET')return ok(await requireThread(id,threadId));
+        if(p.length===4&&method==='PATCH')return ok(await updateThread(id,threadId,notesInput.parse(await json(request))));
+        if(p[4]==='recap'&&method==='POST') {const body=z.object({model:z.string().max(100).optional()}).parse(await json(request));return ok(await recapThread(id,threadId,body.model));}
+      }
+      if(p[2]==='position') {
+        if(method==='GET')return ok(await get<StudyPosition>('study-position',id));
+        if(method==='PATCH'){const body=z.object({threadId:uuid,page:z.number().int().positive()}).parse(await json(request));return ok(await savePosition(id,body.threadId,body.page));}
+      }
+      if(p[2]==='quizzes') {
+        if(p.length===3&&method==='GET')return ok((await byField<StudyQuiz>('study-quizzes','bookId',id)).sort((a,b)=>b.createdAt-a.createdAt).map(publicQuiz));
+        if(p.length===3&&method==='POST'){const body=z.object({threadId:uuid,count:z.number().int().min(1).max(5).default(3),model:z.string().max(100).optional()}).parse(await json(request));return ok(await createQuiz(id,body.threadId,body.count,body.model),201);}
+        if(p[4]==='answers'&&method==='POST'){const body=z.object({questionId:uuid,choice:z.number().int().min(0).max(3)}).parse(await json(request));return ok(await answerQuiz(id,uuid.parse(p[3]),body.questionId,body.choice));}
       }
       if(p[2]==='pdf'&&method==='GET')return serveOriginal(await requireFile(id),request.headers.get('range'),true);
       if(p[2]==='pages'&&method==='GET')return ok(await page(id,Number(p[3])));
@@ -132,4 +154,4 @@ async function handle(request:Request,ctx:Context):Promise<Response> {
     console.error('Forma API failure',e instanceof Error?e.name:'UnknownError');return ok({error:'The workspace could not complete this request. Check database, Blob, and server configuration.'},500);
   }
 }
-export {handle as GET,handle as POST,handle as DELETE};
+export {handle as GET,handle as POST,handle as DELETE,handle as PATCH};

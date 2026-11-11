@@ -23,7 +23,7 @@ export function rankPassages(pages:Passage[],query:string):Passage[] {
   }
   return hits.sort((a,b)=>b.score-a.score).slice(0,6).map(h=>h.passage);
 }
-export async function searchBook(id:string,query:string) {await requireBook(id);return rankPassages(await byField<Passage>('pages','bookId',id),query);}
+export async function searchBook(id:string,query:string,range?:{start:number;end:number}) {await requireBook(id);const pages=await byField<Passage>('pages','bookId',id);return rankPassages(range?pages.filter(p=>p.page>=range.start&&p.page<=range.end):pages,query);}
 export async function newBook(id:string) {
   const file=await requireFile(id);check(file.kind==='book',400,'This upload is not a textbook.');
   const old=await get<Book>('books',id);if(old)return old;
