@@ -1,0 +1,79 @@
+:root {
+  --ink: #172b46;
+  --muted: #61758d;
+  --accent: #196b91;
+  --line: #dce5ef;
+  color-scheme: light;
+}
+
+/* Quiet paper surfaces with the logo's midnight navigation and blue accents. */
+html body, .app-shell { background: #f7f9fc; color: var(--ink); }
+.app-shell .sidebar {
+  background: linear-gradient(170deg, #050d22, #0c1d35);
+  border-color: #1c304b;
+  color: #e7f0fa;
+  padding-top: 22px;
+}
+.brand { display: block; padding: 0; margin: 0 auto; flex-shrink: 0; }
+.brand-image { display: block; width: 112px; height: auto; border-radius: 12px; }
+.sidebar .brand { margin-bottom: 4px; }
+.app-shell .sidebar .workspace-modes { margin: 20px 0 16px; }
+.app-shell .sidebar .workspace-modes button { color: #b8c9dc; font-size: 12px; }
+.app-shell .sidebar .workspace-modes button:hover { background: #142b45; }
+.app-shell .sidebar .workspace-modes button.active {
+  color: #bcecf5; background: #16314b; box-shadow: inset 2px 0 #58c5da;
+}
+.app-shell .sidebar :is(.sidebar-label,.study-edition,.agent-edition,.muted,.empty-nav) { color: #9cb1c9; }
+.app-shell .sidebar :is(.workspace-data-button,.upload-sidebar,.chat-row>button:first-child,.local-badge) { color: #c4d4e5; }
+.app-shell .sidebar :is(.new-chat,.upload-sidebar) { background: #122a43; border-color: #29435d; color: #deedf9; }
+.app-shell .sidebar :is(.chat-row.selected,.book-navigation>button.active) { background: #18324e; }
+.app-shell .sidebar .book-navigation>button>span:last-child { color: #d4e2f0; }
+.app-shell .sidebar :is(.book-navigation small,.study-tip p) { color: #a9bed3 !important; }
+.app-shell .sidebar .profile { border-color: #29405a; }
+.app-shell .sidebar .sidebar-bottom p { color: #9cb1c9; }
+.app-shell .sidebar .avatar { background: #203d59; color: #b8e9f1; }
+.app-shell header { background: transparent; }
+.app-shell :is(h1,.library-hero h1,.session-heading h1,.library-section-heading h2) { color: var(--ink); }
+.app-shell :is(h1>span,.library-hero h1>span) { color: #287899; }
+.app-shell :is(.primary-button,.start-task,.send,.tutor-send), .login-card .primary-button {
+  background: #164e73; color: #fff; border: 1px solid #215e83;
+  box-shadow: 0 3px 8px #12385818;
+}
+.app-shell :is(.primary-button,.start-task,.send,.tutor-send):hover:not(:disabled), .login-card .primary-button:hover:not(:disabled) { background: #1d658b; }
+.app-shell :is(.composer,.agent-composer,.tutor-composer):focus-within { border-color: #378bb1; box-shadow: 0 0 0 3px #378bb112; }
+.app-shell :is(.composer,.agent-composer,.tutor-composer) textarea { color: var(--ink); }
+.app-shell :is(.composer,.agent-composer,.tutor-composer) textarea::placeholder { color: #71839a; }
+.app-shell .book-card { box-shadow: 0 4px 16px #102c4606; }
+.app-shell :is(.notice,.study-alert,.connection-notice) { background: #fff7e7; color: #755223; border-color: #ebdbb9; }
+.app-shell :is(.error,.study-alert.error,.connection-notice.error) { background: #fff1f0; color: #963c3c; border-color: #efcecb; }
+.app-shell .run-status.completed,.app-shell .book-state.ready { color: #22614e; }
+.app-shell :is(button,a,input,textarea,select):focus-visible, .login-card :is(input,button,a):focus-visible { outline: 2px solid #3199bc; outline-offset: 3px; }
+.app-shell .scrim { background: #020a1bb3; }
+
+.login-page {
+  min-height: 100dvh; padding: 32px 20px;
+  background: radial-gradient(ellipse at 15% 15%, #14324c 0, transparent 50%), radial-gradient(ellipse at 85% 90%, #102c48 0, transparent 45%), #050d22;
+}
+.login-card {
+  width: min(440px, 100%); max-width: 440px; margin: 0;
+  padding: 32px 38px 38px; gap: 22px; color: var(--ink);
+  border: 1px solid #ffffff26; border-radius: 20px;
+  background: #fff; box-shadow: 0 24px 80px #00000040;
+}
+.login-card .brand { background: #050d22; border-radius: 14px; padding: 8px 18px; }
+.login-card .brand-image { width: 126px; }
+.login-heading { margin-top: 4px; }
+.login-eyebrow { font-size: 10px; font-weight: 650; letter-spacing: 1.8px; color: #267995; }
+.login-card h1 { font-size: 36px; line-height: 1.2; letter-spacing: -1.4px; margin: 12px 0 0; font-weight: 600; }
+.login-card p { color: #61758d; font-size: 14px; line-height: 1.7; margin: 0; }
+.login-card label { color: #354e68; font-size: 12px; font-weight: 550; }
+.login-card input { width: 100%; background: #f7f9fc; border: 1px solid var(--line); border-radius: 9px; padding: 13px 14px; font: inherit; font-size: 16px; color: var(--ink); }
+.login-card .primary-button { display: flex; justify-content: center; align-items: center; min-height: 46px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; }
+.login-card [role=alert] { color: #963c3c; background: #fff1f0; border-radius: 8px; padding: 12px; font-size: 12px; }
+@media(max-width:760px) {
+  .app-shell .sidebar { padding-top: 18px; }
+  .sidebar .brand-image { width: 96px; }
+  .login-page { padding: 20px 16px; }
+  .login-card { padding: 26px 24px 30px; }
+  .login-card h1 { font-size: 32px; }
+}

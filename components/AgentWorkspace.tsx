@@ -1,3 +1,4 @@
+import Brand from './Brand';
 import { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -132,7 +133,7 @@ export default function AgentWorkspace({ onChat, onStudy }: { onChat: () => void
   return <div className="app-shell agent-app">
     {sidebar && <button className="scrim" aria-label="Close navigation" onClick={() => setSidebar(false)}/>}
     <aside className={`sidebar ${sidebar ? 'open' : ''}`}>
-      <a className="brand" href="/" aria-label="Forma home"><span className="brand-icon">f<span>•</span></span>forma<span className="brand-dot">.</span></a>
+      <Brand/>
       <div className="agent-edition">AGENT WORKSPACE</div>
       <WorkspaceModes active="agent" onStudy={onStudy} onAgent={() => {}} onChat={onChat}/>
       <button className="new-chat" onClick={newTask}><Plus size={16}/> New task <span>↗</span></button>
