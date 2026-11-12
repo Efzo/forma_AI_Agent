@@ -126,3 +126,59 @@
   .study-feedback { margin-left: 18px; margin-right: 18px; }
   .practice-question { padding: 15px; }
 }
+
+/* Reserve the viewport for reading, rather than persistent setup controls. */
+.study-app header.study-workspace-header { height: 44px; margin: 0 28px; }
+.study-session-top { padding: 10px 28px 0; max-height: 42dvh; }
+.study-session-navigation { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.expand-discussion { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 0; font-size: 11px; color: #216b8e; }
+.study-book-heading { margin-top: 8px; }
+.study-book-heading .study-eyebrow { display: none; }
+.study-book-heading h1 { font-size: 17px; line-height: 1.4; margin: 0; }
+.study-book-heading .reader-toggle { padding: 6px 9px; font-size: 10px; white-space: nowrap; }
+.topic-selector { margin-top: 8px; }
+.topic-selector .topic-search[hidden] { display: none; }
+.topic-selector label>input,.topic-selector label>select { margin-top: 4px; padding: 6px 9px; }
+.topic-selector .secondary-button { min-height: 32px; padding: 7px 10px; }
+.topic-context { padding: 5px 0; gap: 6px 12px; }
+.topic-context button { margin-left: 0; padding: 3px; }
+.topic-context button:last-child { margin-left: auto; }
+.topic-context .search-topics { display: inline-flex; align-items: center; gap: 5px; }
+.study-tabs>button { padding: 8px 0; }
+.study-session-attachments { padding-top: 5px; }
+.organized-study .tutor-messages { flex: 1 1 0; min-height: 0; padding-top: 12px; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.organized-study .tutor-message { max-width: 960px; margin-inline: auto; }
+.organized-study .tutor-message .markdown { font-size: 15px; }
+.organized-study .tutor-composer-area { padding: 7px 28px 8px; }
+.organized-study .tutor-composer { display: flex; align-items: flex-end; gap: 12px; padding: 9px 12px; margin-top: 0; }
+.organized-study .tutor-composer textarea { flex: 1; min-width: 0; min-height: 26px; max-height: 96px; resize: none; padding: 0; }
+.organized-study .tutor-composer>div { flex-shrink: 0; margin: 0; }
+.study-composer-tools { margin-top: 6px; gap: 6px 12px; }
+.study-composer-tools .model-selector { margin-left: auto; }
+.organized-study .tutor-composer-area>p { margin: 5px 0 0; }
+.study-session.focus-reading { position: fixed; inset: 0; z-index: 60; height: 100dvh; width: 100%; background: #f7f9fc; }
+.study-app:has(.focus-reading)>.sidebar,.study-app:has(.focus-reading)>main>header { display: none; }
+.focus-reading .study-session-top,.focus-reading .study-session-attachments,.focus-reading .tutor-composer-area,.focus-reading>.book-reader { display: none; }
+.focus-reading-bar { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid #dce5ef; background: #fff; flex-shrink: 0; }
+.focus-reading-bar>div { min-width: 0; }
+.focus-reading-bar span { display: block; font-size: 8px; letter-spacing: 1.5px; color: #397895; margin-bottom: 4px; }
+.focus-reading-bar strong { display: block; font-size: 14px; font-weight: 550; color: #203951; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-reading-bar .secondary-button { white-space: nowrap; flex-shrink: 0; }
+.focus-reading .tutor-messages { padding: 24px max(24px, calc((100vw - 960px) / 2)); }
+.focus-reading .saved-recap { max-width: 960px; margin-inline: auto; }
+.focus-reading .tutor-message .markdown { font-size: 16px; line-height: 1.9; }
+@media(max-width:760px) {
+  .study-app header.study-workspace-header { height: 40px; margin: 0 18px; }
+  .study-session-top { padding: 9px 18px 0; max-height: 40dvh; }
+  .study-book-heading h1 { font-size: 15px; }
+  .topic-selector label.topic-search:not([hidden]) { display: block; flex-basis: 100%; }
+  .topic-selector { gap: 6px; }
+  .topic-context { font-size: 9px; }
+  .topic-context>span:nth-child(2) { display: none; }
+  .organized-study .tutor-composer-area { padding: 7px 16px 9px; }
+  .organized-study .tutor-message .markdown { font-size: 14px; }
+  .focus-reading-bar { padding: 12px 16px; }
+  .focus-reading-bar .secondary-button { font-size: 10px; padding: 8px; }
+  .focus-reading .tutor-messages { padding: 15px 20px; }
+  .focus-reading .tutor-message .markdown { font-size: 15px; }
+}

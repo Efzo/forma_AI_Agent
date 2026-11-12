@@ -40,7 +40,7 @@ Run all commands from the project root. UI components are under `components/`, a
 ## Studying a long textbook
 
 1. Open your book, choose **New conversation**, and name the topic (for example “Chapter 4 — Worked examples”). Add its chapter label and PDF page range.
-2. Use **Discuss** for explanations and attachments. Source-page buttons open the PDF or extracted text so you can inspect the evidence.
+2. Use **Discuss** for explanations and attachments. **Expand discussion** opens a full-screen reading view for long replies; choose **Back to workspace** or press Escape to return. New answers open at their beginning. Source-page buttons open the PDF or extracted text so you can inspect the evidence.
 3. In **Learning notes**, save a recap and unresolved questions. **Generate recap** uses your selected model; notes remain editable. Save edits before changing conversations.
 4. In **Practice & review**, generate a quiz for that topic’s page range, choose answers, and revisit missed concepts through **Mistakes across this book**.
 5. Return later: the last conversation and PDF page resume automatically. The “understood” marker is your own assessment, not proof of mastery.
