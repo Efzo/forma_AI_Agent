@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { start } from 'workflow/api';
-import { authorize,signIn,sameWorkspaceOrigin } from '../../../lib/auth';
+import { accessCookie, authorize, SESSION_COOKIE, sameWorkspaceOrigin } from '../../../lib/auth';
+import { authenticate } from '../../../lib/accounts';
+import { currentWorkspace, inWorkspace } from '../../../lib/workspace-scope';
 import { AppError,check } from '../../../lib/errors';
 import { get,put,list,remove,byField,mutate } from '../../../lib/store';
 import { blobEnabled,initiate,saveLocal,complete,requireFile,readBytes,deleteBytes,attachmentParts,readGenerated,serveOriginal } from '../../../lib/files';
@@ -24,24 +26,30 @@ async function finalize(file:Attachment) {
   if(file.kind!=='book')return file;
   const old=await get<Book>('books',file.id);if(old)return old;
   const book=await newBook(file.id);
-  try {const workflow=await start(indexBook,[file.id]);await mutate<Book,void>('books',book.id,current=>({value:{...(current||book),workflowId:workflow.runId},result:undefined}));}
+  try {const workflow=await start(indexBook,[file.id,currentWorkspace()]);await mutate<Book,void>('books',book.id,current=>({value:{...(current||book),workflowId:workflow.runId},result:undefined}));}
   catch {book.status='failed';book.error='Could not start indexing. Check Workflow configuration, then remove this upload and try again.';await put('books',book.id,book);throw new AppError(503,book.error);}
   return book;
 }
 async function handle(request:Request,ctx:Context):Promise<Response> {
   try {
     const {path:p}=await ctx.params,method=request.method;
-    if(p.join('/')==='login' && method==='POST') {
-      check(sameWorkspaceOrigin(request),403,'Invalid request origin.');
-      const body=z.object({password:z.string().max(1000)}).parse(await json(request));
-      // A durable per-minute counter also protects this endpoint across function instances.
-      const bucket=String(Math.floor(Date.now()/60000));
-      await mutate<{bucket:string;count:number},void>('control','login-rate',v=>{const count=v?.bucket===bucket?v.count+1:1;check(count<=15,429,'Too many sign-in attempts. Try again in a minute.');return {value:{bucket,count},result:undefined};});
-      const token=signIn(body.password);
-      return Response.json({ok:true},{headers:{'Set-Cookie':`forma-session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`,'Cache-Control':'no-store'}});
+    if (method === 'POST' && p.length === 1 && ['login', 'register', 'logout'].includes(p[0])) {
+      check(sameWorkspaceOrigin(request), 403, 'Invalid request origin.');
+      const token = p[0] === 'logout' ? 'signed-out' : await authenticate(await json(request, 4000), p[0] === 'register');
+      return Response.json({ ok: true }, {
+        headers: { 'Set-Cookie': accessCookie(SESSION_COOKIE, token), 'Cache-Control': 'no-store' },
+      });
     }
-    authorize(request);
-    if(p[0]==='logout'&&method==='POST')return Response.json({ok:true},{headers:{'Set-Cookie':'forma-session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'}});
+    return await inWorkspace(authorize(request), () => workspaceRoute(request, p, method));
+  } catch (e) {
+    if (e instanceof AppError) return ok({ error: e.message }, e.status);
+    if (e instanceof z.ZodError || e instanceof SyntaxError) return ok({ error: 'Invalid request. Check the information you entered.' }, 400);
+    console.error('Forma API failure', e instanceof Error ? e.name : 'UnknownError');
+    return ok({ error: 'The workspace could not complete this request. Check database, Blob, and server configuration.' }, 500);
+  }
+}
+
+async function workspaceRoute(request: Request, p: string[], method: string): Promise<Response> {
     if(p[0]==='status'&&method==='GET')return ok({configured:configured(),model:defaultModel(),blob:blobEnabled(),database:!!process.env.DATABASE_URL,personal:true});
     if(p[0]==='models'&&method==='GET')return ok({models:await models(),defaultModel:defaultModel()});
     if(p[0]==='uploads'&&p[1]==='init'&&method==='POST') {
@@ -138,7 +146,7 @@ async function handle(request:Request,ctx:Context):Promise<Response> {
         await mutate<{active:{id:string;at:number}[]},void>('control','agent-slots',v=>{const active=(v?.active||[]).filter(r=>r.at>Date.now()-12*60000);check(active.length<2,429,'Two tasks are already running. Wait or stop a task.');return {value:{active:[...active,{id,at:Date.now()}]},result:undefined};});
         const run:Run={id,...body,model,status:'queued',createdAt:now,updatedAt:now,turns:0,toolCalls:0,inputTokens:0,outputTokens:0,result:'',error:'',plan:[],events:[{time:now,kind:'status',title:'Task queued',detail:'The agent will plan, act, and inspect results.'}],artifacts:[],sources:[],bookReferences:[]};
         await put('runs',id,run);
-        try {const workflow=await start(runAgent,[id]);await mutate<Run,void>('runs',id,current=>({value:{...(current||run),workflowId:workflow.runId},result:undefined}));}
+        try {const workflow=await start(runAgent,[id,currentWorkspace()]);await mutate<Run,void>('runs',id,current=>({value:{...(current||run),workflowId:workflow.runId},result:undefined}));}
         catch {run.status='failed';run.error='Could not start the background task. Check Workflow configuration.';await put('runs',id,run);await mutate<{active:{id:string;at:number}[]},void>('control','agent-slots',v=>({value:{active:(v?.active||[]).filter(r=>r.id!==id)},result:undefined}));throw new AppError(503,run.error);}
         return ok(run,202);
       }
@@ -148,10 +156,5 @@ async function handle(request:Request,ctx:Context):Promise<Response> {
       if(p[2]==='artifacts'&&method==='GET') {const name=p[3];check(run.artifacts.some(a=>a.name===name),404,'Artifact not found.');return new Response(await readGenerated(id,name),{headers:{'Content-Type':'application/octet-stream','Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});}
     }
     throw new AppError(404,'Route not found.');
-  }catch(e) {
-    if(e instanceof AppError)return ok({error:e.message},e.status);
-    if(e instanceof z.ZodError || e instanceof SyntaxError)return ok({error:'Invalid request. Check file IDs, model, message lengths, and task budget.'},400);
-    console.error('Forma API failure',e instanceof Error?e.name:'UnknownError');return ok({error:'The workspace could not complete this request. Check database, Blob, and server configuration.'},500);
-  }
 }
 export {handle as GET,handle as POST,handle as DELETE,handle as PATCH};

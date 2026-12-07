@@ -10,7 +10,9 @@ const {initiate,saveLocal,attachmentParts,readBytes,requireFile,serveOriginal}=a
 const {newBook,openPdf,rankPassages,cite}=await import('../lib/books');
 const {mergeConversation}=await import('../lib/conversations');
 const {calculate,executeTool}=await import('../lib/tools');
-const {signIn,validSession,authorize}=await import('../lib/auth');
+const {authorize, workspaceAccess, startTrial, SESSION_SECONDS}=await import('../lib/auth');
+const {authenticate}=await import('../lib/accounts');
+const {inWorkspace}=await import('../lib/workspace-scope');
 const {chooseModel}=await import('../lib/openai');
 const {runRequest}=await import('../lib/validation');
 import type { Run,Message } from '../lib/types';
@@ -61,13 +63,54 @@ test('models are exact API IDs and server allowlists apply',()=>{
   process.env.OPENAI_ALLOWED_MODELS='gpt-4.1';assert.throws(()=>chooseModel('gpt-6-astra'));delete process.env.OPENAI_ALLOWED_MODELS;
   assert.throws(()=>chooseModel('invalid/model'));assert.throws(()=>runRequest.parse({goal:'test',maxTurns:100}));
 });
-test('authentication rejects invalid cookies, cross-origin writes and unconfigured production',()=>{
-  process.env.APP_PASSWORD='test-password';process.env.SESSION_SECRET='a'.repeat(64);
-  const token=signIn('test-password');assert.ok(validSession(token));assert.ok(!validSession(token+'x'));assert.throws(()=>signIn('wrong'));
-  assert.doesNotThrow(()=>authorize(new Request('http://localhost/api/chat',{method:'POST',headers:{cookie:`forma-session=${token}`,origin:'http://localhost'}})));
-  assert.throws(()=>authorize(new Request('http://localhost/api/chat',{method:'POST',headers:{origin:'https://evil.example'}})));
-  assert.throws(()=>authorize(new Request('http://localhost/api/books')));
-  delete process.env.APP_PASSWORD;delete process.env.SESSION_SECRET;
+test('guest access expires after five minutes and accounts stay separate until their sessions expire', async t => {
+  process.env.APP_EMAIL = 'owner@example.com';
+  process.env.APP_PASSWORD = 'test-password';
+  process.env.SESSION_SECRET = 'a'.repeat(64);
+  const start = Date.now();
+  const clock = t.mock.method(Date, 'now', () => start);
+  const credentials = { email: 'learner@example.com', password: 'test-account-password' };
+  const apiRequest = (cookie?: string) => new Request('http://localhost/api/books', { headers: cookie ? { cookie } : {} });
+  try {
+    assert.equal(workspaceAccess().kind, 'new');
+    assert.throws(() => authorize(apiRequest()), /Sign in/);
+    const guest = startTrial();
+    assert.equal(workspaceAccess(undefined, guest).kind, 'guest');
+    assert.equal(workspaceAccess(undefined, guest + 'x').kind, 'trial-ended');
+    const scope = authorize(apiRequest(`forma-guest=${guest}`));
+    assert.ok(scope?.namespace.startsWith('guest-'));
+    await inWorkspace(scope, () => put('test', 'trial', { private: true }));
+
+    const account = await authenticate(credentials, true);
+    const cookie = `forma-session=${account}; forma-guest=${guest}`;
+    assert.equal(workspaceAccess(account, guest).kind, 'account');
+    const accountScope = authorize(apiRequest(cookie));
+    assert.equal(await inWorkspace(accountScope, () => get('test', 'trial')), null);
+    const again = await authenticate({ ...credentials, email: 'LEARNER@example.com' }, false);
+    assert.deepEqual(authorize(apiRequest(`forma-session=${again}`)), accountScope);
+    await assert.rejects(() => authenticate({ ...credentials, password: 'wrong' }, false), /Incorrect email or password/);
+    await assert.rejects(() => authenticate(credentials, true), /already registered/);
+
+    const owner = await authenticate({ email: process.env.APP_EMAIL, password: process.env.APP_PASSWORD }, false);
+    assert.equal(workspaceAccess(owner).kind, 'owner');
+    assert.equal(authorize(apiRequest(`forma-session=${owner}`)), undefined);
+    assert.throws(() => authorize(new Request('http://localhost/api/chat', {
+      method: 'POST', headers: { cookie, origin: 'https://other.example' },
+    })), /workspace/);
+
+    clock.mock.mockImplementation(() => start + 5 * 60_000 - 1);
+    assert.equal(workspaceAccess(undefined, guest).kind, 'guest');
+    clock.mock.mockImplementation(() => start + 5 * 60_000);
+    assert.throws(() => authorize(apiRequest(`forma-guest=${guest}`)), /trial ended/);
+    assert.deepEqual(authorize(apiRequest(cookie)), accountScope);
+    clock.mock.mockImplementation(() => start + SESSION_SECONDS * 1000);
+    assert.equal(workspaceAccess(account, guest).kind, 'session-ended');
+    assert.throws(() => authorize(apiRequest(cookie)), /Sign in/);
+  } finally {
+    delete process.env.APP_EMAIL;
+    delete process.env.APP_PASSWORD;
+    delete process.env.SESSION_SECRET;
+  }
 });
 test('calculator and generated artifacts enforce deterministic checks and isolation',async()=>{
   assert.equal(calculate('(12000 - 1500 - 200 * 4) / 12'),'808.333333333333333333333');

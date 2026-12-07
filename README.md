@@ -16,7 +16,7 @@ Forma runs on **Next.js** with React and TypeScript. Deploy the project root to 
 - **Study library:** every uploaded book PDF gets a workspace with a General discussion. Existing discussions retain their full saved history. The library and the **Upload a book** button in chat/tasks open that workspace automatically. The regular **Attach files** control treats a PDF as a document in the current prompt; use **Upload a book** for an organized, searchable study session.
 - **Model selection** in chat, study, and agent tasks. The list comes from your OpenAI API project; you can enter an exact API model ID. GPT-6, GPT-5, and GPT-4 variants depend on project access and the model's Responses, vision, file, function-calling, and web-search capabilities. A model listing is not a guarantee of support for every tool. The server reports capability/access errors without exposing provider details. Optionally restrict selection with `OPENAI_ALLOWED_MODELS`.
 - **Persistent history:** Postgres stores conversations, book metadata/page text, task progress, and artifact metadata. Private Vercel Blob stores originals and generated files. Vercel Workflow runs indexing and tasks independently of the browser.
-- **Personal authentication:** a password-protected, single-owner workspace with a signed, HttpOnly session cookie. Production APIs fail closed when authentication is not configured. This is not a multi-user application; everyone with the workspace password shares its data.
+- **Workspace access:** a five-minute guest trial and email and password sign-in. Each account has a separate workspace and uses a signed, HttpOnly session cookie.
 
 ## Run locally
 
@@ -33,9 +33,15 @@ Set `OPENAI_API_KEY` privately in `.env.local`; optionally set `OPENAI_MODEL`. S
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. With no Postgres or Blob settings, local development saves records and originals under `.data/` (ignored by Git). Set `APP_PASSWORD` and a long `SESSION_SECRET` to test sign-in locally. Local development can run without authentication on loopback; production requires it.
+Open http://127.0.0.1:3000. With no Postgres or Blob settings, local development saves records and originals under `.data/` (ignored by Git). Set `SESSION_SECRET` to enable guest access and account sign-in locally. Set `APP_EMAIL` alongside `APP_PASSWORD` to sign in to the existing private workspace. Local development can still run without authentication on loopback when these settings are absent.
 
 Run all commands from the project root. UI components are under `components/`, and server API routes are under `app/api/`.
+
+## Guest and account access
+
+A new browser gets five minutes of guest access starting at its first visit. Reloading keeps the original deadline. At expiry the server requires sign-in. This trial is tied to the browser cookie, so clearing site data or using a different browser starts a separate trial.
+
+Visitors can create an account with an email and password, then sign in again when the seven-day session expires. Each account has its own workspace. Guest work stays separate from account history. Signing in opens the account workspace. Email addresses serve as sign-in identifiers. This flow does not verify email ownership or include password recovery.
 
 ## Studying a long textbook
 
@@ -62,11 +68,12 @@ See [PILOT_CHECKLIST.md](PILOT_CHECKLIST.md) for a small learner pilot to evalua
    | `OPENAI_MODEL` | Default exact model ID; defaults to `gpt-5.4-mini` |
    | `DATABASE_URL` | Postgres connection URL |
    | `BLOB_READ_WRITE_TOKEN` | Private Blob store token |
-   | `APP_PASSWORD` | Strong password for your personal workspace |
+   | `APP_EMAIL` | Email address for the existing private workspace, if used |
+   | `APP_PASSWORD` | Password for the existing private workspace, if used |
    | `SESSION_SECRET` | Random secret of at least 32 characters |
    | `OPENAI_ALLOWED_MODELS` | Optional comma-separated model allowlist |
 
-   Generate a session secret locally with `openssl rand -hex 32`. Never use `NEXT_PUBLIC_` for these variables. Changing the password or session secret invalidates existing sessions.
+   Generate a session secret locally with `openssl rand -hex 32`. Never use `NEXT_PUBLIC_` for these variables. Changing the session secret invalidates all sessions. Changing the owner password invalidates the owner session.
 
 5. With the **intended database URL** configured locally in `.env.local`, run the additive schema migration:
 

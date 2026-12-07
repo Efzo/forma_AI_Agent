@@ -34,7 +34,7 @@ export function WorkspaceFileDrop({onFiles,disabled=false,label='Drop files to a
   useEffect(()=>bindFileTransfers(window,{disabled:()=>current.current.disabled,onFiles:files=>current.current.onFiles(files),onDragging:setDragging}),[]);
   return dragging?<div className="file-drop-overlay" role="status"><div><Paperclip size={32}/><strong>{disabled?blockedMessage:label}</strong><span>{disabled?'Your files have not been uploaded.':detail}</span></div></div>:null;
 }
-export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBook,onError}:{files:Attachment[];onChange:(v:Attachment[])=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void;onBook?:()=>void;onDropBook?:(file:File)=>void;onError?:(message:string)=>void}) {
+export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBook,onError,compact=false}:{files:Attachment[];onChange:(v:Attachment[])=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void;onBook?:()=>void;onDropBook?:(file:File)=>void;onError?:(message:string)=>void;compact?:boolean}) {
   const input=useRef<HTMLInputElement>(null),bookInput=useRef<HTMLInputElement>(null);
   const uploadLock=useRef(false);
   const [uploading,setUploading]=useState(false),[error,setError]=useState('');
@@ -55,8 +55,9 @@ export function AttachmentPicker({files,onChange,disabled,onBusy,onBook,onDropBo
     <WorkspaceFileDrop onFiles={chosen=>{if(onDropBook&&chosen.length===1&&chosen[0].name.toLowerCase().endsWith('.pdf'))onDropBook(chosen[0]);else void add(chosen);}} disabled={disabled||uploading} label={onDropBook?'Drop a PDF to add a book, or other files for your study question':undefined}/>
     <input ref={input} type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.doc,.docx,.rtf,.odt,.ppt,.pptx,.xls,.xlsx,.csv,.tsv,.json,.html,.xml,.js,.ts,.tsx,.java,.py,.css,.sql,.yaml,.yml" onChange={e=>void add([...e.target.files||[]])}/>
     <input ref={bookInput} type="file" hidden accept="application/pdf,.pdf" onChange={e=>void add([...e.target.files||[]],true)}/>
-    <div className="attachment-actions"><button type="button" className="mode-switch" disabled={disabled||uploading} onClick={()=>input.current?.click()}>{uploading?<LoaderCircle size={14} className="spin"/>:<Paperclip size={14}/>} {uploading?'Uploading…':'Attach files'}</button>{onBook&&<button type="button" className="mode-switch" disabled={disabled||uploading} onClick={()=>bookInput.current?.click()}><BookOpen size={14}/>Upload a book</button>}<span tabIndex={0} className="upload-hint">Drop files anywhere or paste a screenshot · 20 MB/file</span></div>
-    <AttachmentList files={files} onRemove={disabled||uploading?undefined:id=>onChange(files.filter(f=>f.id!==id))}/>{error&&<p className="notice" role="alert">{error}</p>}
-    <small>{onBook?'Use Upload a book for a separate study conversation. ':''}Attachments are included when you send your question or start a task.</small>
+    <div className="attachment-actions"><button type="button" className="mode-switch" title={compact ? 'Attach files (20 MB per file), drop a file, or paste a screenshot' : undefined} disabled={disabled||uploading} onClick={()=>input.current?.click()}>{uploading?<LoaderCircle size={14} className="spin"/>:<Paperclip size={14}/>} {uploading?'Uploading…':'Attach files'}</button>{onBook&&<button type="button" className="mode-switch" disabled={disabled||uploading} onClick={()=>bookInput.current?.click()}><BookOpen size={14}/>Upload a book</button>}{!compact && <span tabIndex={0} className="upload-hint">Drop files anywhere or paste a screenshot · 20 MB/file</span>}</div>
+    {(!compact || files.length > 0) && <AttachmentList files={files} onRemove={disabled||uploading?undefined:id=>onChange(files.filter(f=>f.id!==id))}/>}
+    {error&&!compact&&<p className="notice" role="alert">{error}</p>}
+    {!compact && <small>{onBook?'Use Upload a book for a separate study conversation. ':''}Attachments are included when you send your question or start a task.</small>}
   </div>;
 }

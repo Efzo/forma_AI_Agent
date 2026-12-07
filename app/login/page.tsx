@@ -1,11 +1,20 @@
-'use client';
-import { useState } from 'react';
-import Brand from '../../components/Brand';
-export default function Login() {
-  const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  return <main className="login-page"><form className="login-card" onSubmit={async e => {
-    e.preventDefault(); setBusy(true); setError('');
-    try { const r = await fetch('/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ password }) }); const data = await r.json(); if (!r.ok) throw Error(data.error); location.assign('/'); }
-    catch(e) { setError(e instanceof Error ? e.message : 'Could not sign in.'); } finally { setBusy(false); }
-  }}><Brand/><div className="login-heading"><span className="login-eyebrow">YOUR PERSONAL WORKSPACE</span><h1>A clearer space<br/>to think.</h1></div><p>Return to your textbooks, chapter conversations, and learning progress.</p><label>Workspace password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)}/></label>{error && <p role="alert">{error}</p>}<button className="primary-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form></main>;
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { GUEST_COOKIE, SESSION_COOKIE, workspaceAccess } from '../../lib/auth';
+import LoginForm from './LoginForm';
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
+  const jar = await cookies();
+  const access = workspaceAccess(jar.get(SESSION_COOKIE)?.value, jar.get(GUEST_COOKIE)?.value);
+  if (access.kind === 'owner' || access.kind === 'account') redirect('/');
+  const { reason } = await searchParams;
+  const message = access.kind === 'trial-ended' ? 'Your five-minute guest trial ended. Sign in or create an account to continue.'
+    : reason === 'session-ended' ? 'Your session ended. Sign in to continue.'
+    : reason === 'unavailable' ? 'Guest access is currently unavailable.'
+    : 'Use your email and password to open your workspace.';
+  const guestLink = reason === 'unavailable' ? undefined
+    : access.kind === 'new' ? 'Try Forma for five minutes'
+    : access.kind === 'guest' ? 'Return to guest trial'
+    : undefined;
+  return <LoginForm message={message} guestLink={guestLink}/>;
 }

@@ -1,9 +1,11 @@
 'use client';
-import {useRef,useState} from 'react';
+import {useContext,useRef,useState} from 'react';
 import {Database,Download,Upload,X,Trash2} from 'lucide-react';
 import type {Chat} from '../lib/types';
+import { LegacyBrowserHistory } from './WorkspaceAccess';
 type FileRecord={id:string;name:string;bytes:number;status:string};
 export default function WorkspaceData() {
+  const legacyHistory = useContext(LegacyBrowserHistory);
   const [open,setOpen]=useState(false),[files,setFiles]=useState<FileRecord[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const input=useRef<HTMLInputElement>(null);
   async function show(){setOpen(true);setError('');try{const r=await fetch('/api/attachments');const d=await r.json();if(!r.ok)throw Error(d.error);setFiles(d);}catch(e){setError(e instanceof Error?e.message:'Could not load attachments.');}}
@@ -14,8 +16,8 @@ export default function WorkspaceData() {
       if(!chatsResponse.ok||!booksResponse.ok)throw Error('Could not load server history.');
       const quick:Chat[]=await chatsResponse.json(),books:{id:string}[]=await booksResponse.json();
       const study=await Promise.all(books.map(async b=>{const r=await fetch(`/api/chats/${b.id}`);if(!r.ok)throw Error('Could not load book history.');return r.json() as Promise<Chat|null>;}));
-      const local:Chat[]=JSON.parse(localStorage.getItem('forma.chats.v1')||'[]');
-      const threads=JSON.parse(localStorage.getItem('forma.tutor.v1')||'{}');
+      const local:Chat[]=legacyHistory ? JSON.parse(localStorage.getItem('forma.chats.v1')||'[]') : [];
+      const threads=legacyHistory ? JSON.parse(localStorage.getItem('forma.tutor.v1')||'{}') : {};
       for(const [id,messages] of Object.entries(threads))if(Array.isArray(messages))local.push({id,bookId:id,title:'Imported book discussion',messages,updated:Date.now()});
       const merged=new Map<string,Chat>();for(const chat of [...local,...quick,...study.filter((c):c is Chat=>!!c)])if(!merged.has(chat.id)||merged.get(chat.id)!.messages.length<chat.messages.length)merged.set(chat.id,chat);
       const url=URL.createObjectURL(new Blob([JSON.stringify({format:'forma-history-v1',chats:[...merged.values()]},null,2)],{type:'application/json'}));

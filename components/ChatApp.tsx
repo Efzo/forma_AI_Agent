@@ -1,9 +1,10 @@
 import Brand from './Brand';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import WorkspaceModes from './WorkspaceModes';
 import WebSources from './WebSources';
+import { LegacyBrowserHistory } from './WorkspaceAccess';
 import { AttachmentPicker, AttachmentList, ModelPicker, useModel, type Attachment } from './WorkspaceInputs';
 import { ArrowUp, Check, ChevronRight, Code2, Copy, Feather, Menu, MessageSquare, Plus, RotateCcw, Sparkles, Trash2, X, Globe2 } from 'lucide-react';
 
@@ -37,6 +38,7 @@ function CopyButton({ content }: { content: string }) {
 }
 
 export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onStudy: () => void }) {
+  const legacyHistory = useContext(LegacyBrowserHistory);
   const [chats, setChats] = useState<Chat[]>(() => [createChat()]);
   const [active, setActive] = useState('');
   const [draft, setDraft] = useState('');
@@ -59,7 +61,7 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
     let alive = true;
     async function load() {
       try {
-        const legacy = loadChats().filter(c => c.messages.length);
+        const legacy = legacyHistory ? loadChats().filter(c => c.messages.length) : [];
         if (legacy.length && !localStorage.getItem('forma.chats.imported.v2')) {
           const imported = await fetch('/api/chats/import', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(legacy) });
           if (!imported.ok) throw Error('Could not import browser history. Your browser copy is retained.');
@@ -78,7 +80,7 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
       } catch (e) { if(alive) setError(e instanceof Error ? e.message : 'Could not load conversations.'); }
     }
     void load(); return () => { alive = false; };
-  }, []);
+  }, [legacyHistory]);
   useEffect(() => {
     let alive = true;
     const refresh = () => fetch('/api/status').then(r => { if (!r.ok) throw Error(); return r.json(); })
@@ -86,7 +88,7 @@ export default function ChatApp({ onAgent, onStudy }: { onAgent: () => void; onS
     void refresh(); const timer = setInterval(refresh, 15000);
     return () => { alive = false; clearInterval(timer); };
   }, []);
-  useEffect(() => { if(!loaded) return; try { localStorage.setItem(STORAGE, JSON.stringify(chats)); setStorageError(false); } catch { setStorageError(true); } }, [chats, loaded]);
+  useEffect(() => { if(!loaded || !legacyHistory) return; try { localStorage.setItem(STORAGE, JSON.stringify(chats)); setStorageError(false); } catch { setStorageError(true); } }, [chats, loaded, legacyHistory]);
   useEffect(() => { if(!loaded) return; try { sessionStorage.setItem('forma.active-chat', chat.id); } catch { /* Optional browser preference. */ } }, [chat.id, loaded]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, busy, error]);
   useEffect(() => { if (input.current) { input.current.style.height = 'auto'; input.current.style.height = `${Math.min(input.current.scrollHeight, 180)}px`; } }, [draft]);
