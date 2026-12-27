@@ -53,3 +53,16 @@ html body{background:#f5f8fc;color:#172b46}.app-shell{background:#f5f8fc;color:#
   text-align: center; color: #245b80; text-decoration: underline; background: transparent; border: 0; font: inherit; padding: 4px 0;
 }
 .login-toggle { font-size: 13px; }
+
+/* Page frame: content fills the viewport above a slim footer shown on every page. */
+body { height: 100dvh; display: flex; flex-direction: column; }
+.site-content { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.site-content > .access-workspace { flex: 1; min-height: 0; height: auto; }
+.site-content > .login-page { flex: 1 0 auto; min-height: 0; }
+.site-footer {
+  flex-shrink: 0; padding: 7px 16px; background: #edf3f9; border-top: 1px solid #dce5ef;
+  color: #245b80; font-size: 11px; text-align: center;
+}
+.site-footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.site-footer a:hover { color: #172b46; }
+.site-footer a:focus-visible { outline: 2px solid #3199bc; outline-offset: 2px; }
