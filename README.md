@@ -1,6 +1,19 @@
-# Forma — your personal study workspace
+# Forma — multi-agent research and study workspace
 
-A personal study workspace that turns textbooks into organized learning conversations. Study is the main experience; Quick chat and Agent tasks support explanations, research, and creating study materials.
+Forma is a multi-agent AI workspace for textbooks, documentation and PDFs. Ask questions and get answers cited to the exact page, practice with quizzes generated from the source, research the live web, or give a goal to an orchestrator agent that plans the work, delegates focused parts to researcher, analyst and reviewer agents, and checks its own output before finishing.
+
+Live: https://forma-ai-agent.vercel.app · A product of Efosa Ojomo Consultancy
+
+## Architecture
+
+- **Task agent (orchestrator).** Plans with `update_plan`, acts through tools and verifies results. Each model turn runs as a durable Vercel Workflow step, within 2–20 turns, 40 tool actions and a 10-minute deadline.
+- **Specialist agents.** The orchestrator delegates subtasks to researcher, analyst and reviewer agents through `consult_specialist` (up to three per task). Specialists receive the goal, the subtask, retrieved passages and attachments, and return analysis without running tools.
+- **Study tutor agent.** Searches and reads pages within the topic's PDF page range and cites them as [p. N]. Citations to pages it did not retrieve are replaced, and uncited answers are labeled as unverified.
+- **Research chat agent.** Uses hosted web search and a page reader, and forces a search when a question asks about current facts.
+- **Completion check.** A task can't finish until every plan step is reconciled, every generated file has been read back and citations resolve to real sources.
+- **Guardrails.** Uploaded content and tool output are treated as untrusted input, tool arguments are validated against strict schemas, the page reader blocks private networks and checks redirects, and paid model calls are never retried automatically.
+
+**Stack:** Next.js 16, React 19, TypeScript, OpenAI Responses API, Vercel Workflow, Postgres, private Vercel Blob, unpdf.
 
 Forma runs on **Next.js** with React and TypeScript. Deploy the project root to Vercel.
 
