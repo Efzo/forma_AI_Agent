@@ -16,6 +16,7 @@ import { studyThreads, createThread, updateThread, requireThread, threadInput, n
 import { indexBook } from '../../../workflows/books';
 import { runAgent } from '../../../workflows/agent';
 import { terminal,type Attachment,type Chat,type Run,type Book,type Passage } from '../../../lib/types';
+import { logEvent } from '../../../lib/usage';
 export const runtime='nodejs';
 export const maxDuration=300;
 export const dynamic='force-dynamic';
@@ -23,28 +24,40 @@ type Context={params:Promise<{path:string[]}>};
 async function json(request:Request,limit=800000) {const text=await request.text();check(text.length<=limit,413,'Request too large.');return JSON.parse(text);}
 function ok(value:unknown,status=200) {return Response.json(value,{status,headers:{'Cache-Control':'no-store'}});}
 async function finalize(file:Attachment) {
-  if(file.kind!=='book')return file;
+  if(file.kind!=='book'){await logEvent('upload',{kind:'attachment',bytes:file.bytes});return file;}
   const old=await get<Book>('books',file.id);if(old)return old;
   const book=await newBook(file.id);
+  await logEvent('upload',{kind:'book',bytes:file.bytes});
   try {const workflow=await start(indexBook,[file.id,currentWorkspace()]);await mutate<Book,void>('books',book.id,current=>({value:{...(current||book),workflowId:workflow.runId},result:undefined}));}
   catch {book.status='failed';book.error='Could not start indexing. Check Workflow configuration, then remove this upload and try again.';await put('books',book.id,book);throw new AppError(503,book.error);}
   return book;
 }
+// The workspace that a freshly issued session token opens, for usage events.
+const tokenWorkspace=(token:string)=>{const [kind,id]=token.split('.');return kind==='account'?`account-${id}`:'owner';};
 async function handle(request:Request,ctx:Context):Promise<Response> {
+  let route='unknown';
   try {
     const {path:p}=await ctx.params,method=request.method;
+    route=/^[a-z]{1,30}$/.test(p[0]||'')?p[0]:'unknown';
     if (method === 'POST' && p.length === 1 && ['login', 'register', 'logout'].includes(p[0])) {
       check(sameWorkspaceOrigin(request), 403, 'Invalid request origin.');
-      const token = p[0] === 'logout' ? 'signed-out' : await authenticate(await json(request, 4000), p[0] === 'register');
+      let token='signed-out';
+      if(p[0]!=='logout') {
+        const register=p[0]==='register';
+        try {token=await authenticate(await json(request, 4000), register);}
+        catch(e) {if(!register&&e instanceof AppError&&e.status===401)await logEvent('sign_in_failed',{},null);throw e;}
+        await logEvent(register?'account_created':'sign_in',{kind:register?'account':tokenWorkspace(token)==='owner'?'owner':'account'},tokenWorkspace(token));
+      }
       return Response.json({ ok: true }, {
         headers: { 'Set-Cookie': accessCookie(SESSION_COOKIE, token), 'Cache-Control': 'no-store' },
       });
     }
     return await inWorkspace(authorize(request), () => workspaceRoute(request, p, method));
   } catch (e) {
-    if (e instanceof AppError) return ok({ error: e.message }, e.status);
+    if (e instanceof AppError) {if(e.status>=500)await logEvent('error',{route,status:e.status});return ok({ error: e.message }, e.status);}
     if (e instanceof z.ZodError || e instanceof SyntaxError) return ok({ error: 'Invalid request. Check the information you entered.' }, 400);
     console.error('Forma API failure', e instanceof Error ? e.name : 'UnknownError');
+    await logEvent('error',{route,status:500});
     return ok({ error: 'The workspace could not complete this request. Check database, Blob, and server configuration.' }, 500);
   }
 }
@@ -100,6 +113,7 @@ async function workspaceRoute(request: Request, p: string[], method: string): Pr
       try {
         const response=await chatReply(model,history,body.webSearch);
         saved.messages.push({role:'assistant',content:response.content,model,sources:response.sources,web:response.web});saved.updated=Date.now();await put('chats',saved.id,saved);
+        await logEvent('chat',{model,searched:response.web.searched,pagesRead:response.web.pagesRead});
         return ok({content:response.content,model,sources:response.sources,web:response.web,chat:saved});
       } catch(e) {await mutate<Chat & {busyUntil?:number;lease?:string},void>('chats',body.chatId,c=>({value:c?.lease===lease?{...saved,busyUntil:0}:c||saved,result:undefined}));throw e;}
     }
@@ -122,7 +136,7 @@ async function workspaceRoute(request: Request, p: string[], method: string): Pr
         const threadId=uuid.parse(p[3]);
         if(p.length===4&&method==='GET')return ok(await requireThread(id,threadId));
         if(p.length===4&&method==='PATCH')return ok(await updateThread(id,threadId,notesInput.parse(await json(request))));
-        if(p[4]==='recap'&&method==='POST') {const body=z.object({model:z.string().max(100).optional()}).parse(await json(request));return ok(await recapThread(id,threadId,body.model));}
+        if(p[4]==='recap'&&method==='POST') {const body=z.object({model:z.string().max(100).optional()}).parse(await json(request));const recap=await recapThread(id,threadId,body.model);await logEvent('recap',{model:chooseModel(body.model)});return ok(recap);}
       }
       if(p[2]==='position') {
         if(method==='GET')return ok(await get<StudyPosition>('study-position',id));
@@ -130,13 +144,13 @@ async function workspaceRoute(request: Request, p: string[], method: string): Pr
       }
       if(p[2]==='quizzes') {
         if(p.length===3&&method==='GET')return ok((await byField<StudyQuiz>('study-quizzes','bookId',id)).sort((a,b)=>b.createdAt-a.createdAt).map(publicQuiz));
-        if(p.length===3&&method==='POST'){const body=z.object({threadId:uuid,count:z.number().int().min(1).max(5).default(3),model:z.string().max(100).optional()}).parse(await json(request));return ok(await createQuiz(id,body.threadId,body.count,body.model),201);}
-        if(p[4]==='answers'&&method==='POST'){const body=z.object({questionId:uuid,choice:z.number().int().min(0).max(3)}).parse(await json(request));return ok(await answerQuiz(id,uuid.parse(p[3]),body.questionId,body.choice));}
+        if(p.length===3&&method==='POST'){const body=z.object({threadId:uuid,count:z.number().int().min(1).max(5).default(3),model:z.string().max(100).optional()}).parse(await json(request));const quiz=await createQuiz(id,body.threadId,body.count,body.model);await logEvent('quiz_created',{questions:quiz.questions.length,model:chooseModel(body.model)});return ok(quiz,201);}
+        if(p[4]==='answers'&&method==='POST'){const body=z.object({questionId:uuid,choice:z.number().int().min(0).max(3)}).parse(await json(request));const answered=await answerQuiz(id,uuid.parse(p[3]),body.questionId,body.choice);await logEvent('quiz_answered',{correct:!!answered.questions.find(q=>q.id===body.questionId)?.attempts.at(-1)?.correct});return ok(answered);}
       }
       if(p[2]==='pdf'&&method==='GET')return serveOriginal(await requireFile(id),request.headers.get('range'),true);
       if(p[2]==='pages'&&method==='GET')return ok(await page(id,Number(p[3])));
       if(p[2]==='search'&&method==='GET')return ok(await searchBook(id,z.string().min(1).max(2000).parse(new URL(request.url).searchParams.get('q'))));
-      if(p[2]==='tutor'&&method==='POST')return ok(await tutor(id,tutorQuestion.parse(await json(request))));
+      if(p[2]==='tutor'&&method==='POST'){const answer=await tutor(id,tutorQuestion.parse(await json(request)));await logEvent('tutor',{model:answer.model,grounded:answer.grounding.status==='cited'});return ok(answer);}
     }
     if(p[0]==='runs') {
       if(p.length===1&&method==='GET')return ok((await list<Run>('runs')).map(r=>({id:r.id,goal:r.goal,status:r.status,createdAt:r.createdAt,updatedAt:r.updatedAt,turns:r.turns,artifactCount:r.artifacts.length})).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));
@@ -146,6 +160,7 @@ async function workspaceRoute(request: Request, p: string[], method: string): Pr
         await mutate<{active:{id:string;at:number}[]},void>('control','agent-slots',v=>{const active=(v?.active||[]).filter(r=>r.at>Date.now()-12*60000);check(active.length<2,429,'Two tasks are already running. Wait or stop a task.');return {value:{active:[...active,{id,at:Date.now()}]},result:undefined};});
         const run:Run={id,...body,model,status:'queued',createdAt:now,updatedAt:now,turns:0,toolCalls:0,inputTokens:0,outputTokens:0,result:'',error:'',plan:[],events:[{time:now,kind:'status',title:'Task queued',detail:'The agent will plan, act, and inspect results.'}],artifacts:[],sources:[],bookReferences:[]};
         await put('runs',id,run);
+        await logEvent('task_started',{model,web:body.webSearch,book:!!body.bookId,attachments:body.attachmentIds.length});
         try {const workflow=await start(runAgent,[id,currentWorkspace()]);await mutate<Run,void>('runs',id,current=>({value:{...(current||run),workflowId:workflow.runId},result:undefined}));}
         catch {run.status='failed';run.error='Could not start the background task. Check Workflow configuration.';await put('runs',id,run);await mutate<{active:{id:string;at:number}[]},void>('control','agent-slots',v=>({value:{active:(v?.active||[]).filter(r=>r.id!==id)},result:undefined}));throw new AppError(503,run.error);}
         return ok(run,202);

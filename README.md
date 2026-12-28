@@ -85,6 +85,7 @@ See [PILOT_CHECKLIST.md](PILOT_CHECKLIST.md) for a small learner pilot to evalua
    | `APP_PASSWORD` | Password for the existing private workspace, if used |
    | `SESSION_SECRET` | Random secret of at least 32 characters |
    | `OPENAI_ALLOWED_MODELS` | Optional comma-separated model allowlist |
+   | `ADMIN_EMAILS` | Optional comma-separated emails that may open the `/admin` usage page |
 
    Generate a session secret locally with `openssl rand -hex 32`. Never use `NEXT_PUBLIC_` for these variables. Changing the session secret invalidates all sessions. Changing the owner password invalidates the owner session.
 
@@ -94,13 +95,21 @@ See [PILOT_CHECKLIST.md](PILOT_CHECKLIST.md) for a small learner pilot to evalua
    npm run db:migrate
    ```
 
-   This creates the `forma_records` table if missing; requests do not run schema changes. It does not reset an existing database.
+   This creates the `forma_records` and `forma_events` tables if missing; requests do not run schema changes. It does not reset an existing database.
 6. Deploy. `withWorkflow()` configures durable Workflow routes during the Next.js build. Check that Workflow is enabled/available for the Vercel project and inspect its dashboard for failed runs. Local development uses Workflow's local runtime.
 7. Verify the deployed app: sign in, upload a small document and image, ask a question, reload, open the same chat in another signed-in browser, upload a book, wait for **Ready**, request a page explanation, and run an agent task that creates/inspects a file. Confirm the resulting Postgres records and **private** Blob objects. A successful local build does not prove these live integrations.
 
 Uploads on Vercel go directly from the browser to Blob using a server-authorized upload token. Large files do not travel through the function request body. Tokens are limited to a stored, authenticated upload intent's path, type, size, and expiry. Completion verifies the stored object before making it available to models.
 
 Keep preview deployments on a separate database/Blob store if you do not want previews to share production history. Vercel plan quotas, function memory/duration limits, Workflow availability and storage/provider charges still apply. No deployment or cloud resource provisioning occurs just by running the local checks.
+
+## Admin usage page
+
+`/admin` shows how the app is used over the last 7, 30 or 90 days: visits, active workspaces (owner, accounts and guests), guest trials, sign-ins, new accounts, Quick chat, tutor, recap, quiz and upload counts, agent tasks by result, specialist agents consulted by role, web calls, tokens, models used and server errors. It also shows all-time totals from saved data. The same data is available as JSON at `/api/admin/usage?days=30`.
+
+- **Access.** Set `ADMIN_EMAILS` to the email you sign in with. The owner workspace counts when `APP_EMAIL` is listed; a registered account counts when its email is listed. Account emails are not verified, so list only an address you have already registered or that is `APP_EMAIL`. Everyone else, including guests, gets a 404 from both the page and its API. With `ADMIN_EMAILS` unset, nobody can open it in production. Local development without authentication settings opens it on loopback.
+- **Recording.** Usage events are stored in the app's own Postgres database (`forma_events`), created by `npm run db:migrate`. Until that table exists, events are skipped silently and the page says so. Events hold only the event type, the anonymous workspace namespace, and counts or labels such as the model ID: no message text, task goals, file names or email addresses. No third-party analytics service is used. Locally without Postgres, events go to `.data/usage-events.jsonl`.
+- **Coverage.** Counts start when events start recording. Saved-data totals include earlier activity but not items that were deleted.
 
 ## Books, file limits, and costs
 

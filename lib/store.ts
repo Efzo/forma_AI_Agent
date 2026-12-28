@@ -9,6 +9,9 @@ function db() {
   if (process.env.DATABASE_URL) return pool ||= new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
   if (process.env.VERCEL) throw new AppError(503, 'Connect Postgres and configure DATABASE_URL before using the deployed workspace.');
 }
+/** The shared Postgres pool, or undefined in local file mode. */
+export const database = () => db();
+export const localDataRoot = () => root;
 export function recordPath(kind: string, id: string) {
   check(/^[a-z][a-z-]{0,30}$/.test(kind) && /^[a-zA-Z0-9_-]{1,100}$/.test(id), 400, 'Invalid record ID.');
   return path.join(root, storageKind(kind), id + '.json');
